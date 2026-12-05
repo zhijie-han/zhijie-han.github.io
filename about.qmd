@@ -1,0 +1,4 @@
+---
+title: About
+---
+For my current biography and academic background, please see the [home page](index.qmd).
