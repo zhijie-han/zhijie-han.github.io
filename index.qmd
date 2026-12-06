@@ -1,7 +1,7 @@
 ---
 title: "Zhijie Han (韩志杰)"
-pagetitle: "Zhijie Han (韩志杰) | Political Economy & Digital Governance | King's College London"
-description: "Zhijie Han (韩志杰), PhD researcher at the Lau China Institute, King's College London. Research on political economy, local public finance, digital governance and Chinese politics."
+pagetitle: "Zhijie Han (韩志杰) | Political Economy & Chinese Politics | King's College London"
+description: "Zhijie Han (韩志杰), PhD researcher at the Lau China Institute, King's College London. Comparative politics, the political economy of development and Chinese politics, with a focus on local governance, public finance and digital governance."
 include-in-header: _profile-schema.html
 image: images/hanzhijie_2025.png
 about:
@@ -25,13 +25,13 @@ listing:
 PhD Researcher · Lau China Institute · King's College London
 :::
 
-I am a doctoral researcher at the Lau China Institute, King's College London. My current research focuses on digital governance and the political economy of development in China, with particular attention to local government behaviour, public finance and state capacity. My earlier work examined Chinese Communist Party history and organisation.
+I am a doctoral researcher at the Lau China Institute, King's College London. My primary research interests are comparative politics, the political economy of development, and Chinese politics.
+
+My research focuses on how political institutions and incentives shape government behaviour, state capacity and economic development, particularly at the subnational level in China. My current projects examine local public finance, digital governance and bureaucratic politics. I also maintain a research interest in the history and organisation of the Chinese Communist Party.
+
+I hold an MSc from the London School of Economics and Political Science, an MPhil from the University of Chinese Academy of Sciences, and a BA from Peking University.
 
 I also go by Jay Han; my name in Chinese order is Han Zhijie (韩志杰).
-
-I use quantitative and computational methods, including causal inference and text analysis, alongside institutional analysis. I am interested in how changes in information, resources and decision-making authority affect policy implementation and economic development.
-
-I hold an MSc in Political Science (Political Science and Political Economy) from the London School of Economics and Political Science, an MPhil in Political Science from the University of Chinese Academy of Sciences, and a BA in Public Management from Peking University.
 
 [Research](research.qmd) · [CV](CV.md) · [Contact](contact.qmd)
 

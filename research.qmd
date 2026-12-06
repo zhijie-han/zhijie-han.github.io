@@ -1,24 +1,25 @@
 ---
 title: Research
+description: "Research by Zhijie Han in comparative politics, the political economy of development and Chinese politics, including local government, public finance, digital governance and party organisation."
 ---
 
-My research focuses on digital governance and the political economy of development in China, building on my earlier work on Chinese Communist Party history and organisation. Across these areas, I am interested in how political institutions, information and incentives shape governance and economic outcomes.
-
-## Digital Governance
-
-I study how digital technologies reshape government organisations, bureaucratic decision-making and state capacity, with particular attention to data governance, administrative coordination and algorithmic governance.
+My research lies at the intersection of comparative politics, the political economy of development, and Chinese politics. I examine how political institutions, information and incentives shape government behaviour, state capacity and economic outcomes, particularly at the subnational level in China.
 
 ## Political Economy of Development
 
 I examine how political and fiscal incentives shape local government behaviour and economic development in China. My interests include local public finance, government debt, cadre incentives, industrial policy and state–business relations.
 
+## Digital Governance
+
+I study how digital technologies reshape government organisations, bureaucratic decision-making and state capacity, with particular attention to data governance, administrative coordination and algorithmic governance.
+
 ## Chinese Communist Party: History and Organisation
 
 My earlier research focused on the history, organisation and theory of the Chinese Communist Party. This work informs my continuing interest in political institutions, party organisation and elite politics.
 
-## Research methods
+## Research Approach
 
-Quantitative political economy, causal inference, computational social science, text analysis and institutional analysis.
+Institutional and qualitative analysis, quantitative research, causal inference, and computational social science.
 
 ## Publications
 

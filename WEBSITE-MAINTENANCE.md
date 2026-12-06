@@ -18,3 +18,6 @@ The ZH monogram uses #172D43 and white. Keep images/favicon.svg and images/favic
 
 ## Root-site migration
 Canonical repository: zhijie-han/zhijie-han.github.io. Canonical URL: https://zhijie-han.github.io/. Preserve the original project repository and its history. The previous GitHub username is no longer controlled; legacy-host redirects cannot be guaranteed. Current static release is not a Quarto render. Use main /docs as Pages source; verify each subsequent render and SEO configuration before deploying.
+
+## Research positioning (2026-12-06)
+The owner approved a problem-led introduction in comparative politics, political economy of development and Chinese politics, with subnational governance in China as the empirical focus. Research is ordered Political Economy of Development, Digital Governance, Chinese Communist Party: History and Organisation, then Research Approach. Keep institutional/qualitative and quantitative/computational approaches together, without adding unconfirmed fieldwork, interviews or archival research. Preserve the existing identity aliases and current degree information; keep QMD, published HTML, search index and profile metadata aligned.
