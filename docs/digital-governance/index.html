@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; frame-src 'self' blob:; font-src 'self' data: blob:; img-src 'self' data: blob:"><meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; frame-src 'none'; font-src 'self' data: blob:; img-src 'self' data: blob:"><meta name="robots" content="noindex,nofollow">
 <title>中国数字治理 · 文献库</title>
 <meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light">
 <style>*{box-sizing:border-box}
@@ -47,6 +47,26 @@ dialog{width:min(594px,94vw);max-height:91dvh;margin:auto;padding:0;background:w
 .loading small{display:block;margin-top:8px;color:var(--quiet)}.link{overflow-wrap:anywhere}
 @media (max-width:740px){.wanted{grid-template-columns:47px minmax(0,1fr);gap:10px;padding:17px 0}.wantnum small{font-size:.72rem}.wantlink{grid-column:2;align-items:center;flex-direction:row}.wantcopy .minititle{font-size:.99rem}.queueintro,.binder{padding:12px}.queueintro small{width:100%}.queueintro .flex{display:none}}
 @media(max-height:805px){.navitem{padding-block:8px}.railrule{margin-block:8px}.railtitle{padding-bottom:3px}}
+
+
+#pdfembed{position:relative;overflow:auto;overflow-anchor:none;background:#dde4e1;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;outline-offset:-3px}
+.pdfstack{margin:0 auto;padding:9px 0;display:flex;flex-direction:column;gap:10px;min-height:100%}
+.pdfsheet{position:relative;background:#fff;width:100%;aspect-ratio:1 / var(--pageR,var(--fallbackR));isolation:isolate;flex:none;overflow:hidden;box-shadow:0 1px 4px #1d2e272b}
+.pdfsheet:empty:before{content:"第 " attr(data-p) " 页";color:#657c74;font-size:14px;position:absolute;top:18px;left:50%;transform:translateX(-50%)}
+.pdfsheet canvas{width:100%;height:100%;display:block;position:absolute;inset:0}
+.pdfissue{padding:32px 20px;margin:12px auto;text-align:center;color:var(--quiet);font-size:.94rem}
+.pdfissue .pills{justify-content:center;margin-top:12px;gap:20px}
+.pdftxt{position:absolute;inset:0;overflow:clip;line-height:1;z-index:2;text-align:initial;-webkit-text-size-adjust:none;text-size-adjust:none;forced-color-adjust:none;--scale-round-x:1px;--scale-round-y:1px;--min-font-size:1;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size))}
+.pdftxt :is(span,br){position:absolute;white-space:pre;cursor:text;color:transparent;transform-origin:0 0}
+.pdftxt span{font-size:calc(var(--text-scale-factor)*var(--font-height,1px));transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1)) scale(var(--min-font-size-inv))}
+.pdftxt ::selection{background:#36ab9860}.pdftxt br::selection{background:transparent}
+#pdfbar{padding:7px 12px;gap:8px}#pgo{gap:4px}#pgo .icon{width:26px;height:28px}#pnum{text-align:center;font-variant-numeric:tabular-nums;width:47px}
+#pdfbar .icon:disabled{opacity:.35;cursor:default}.pdfbottom{gap:12px;justify-content:flex-start;padding:4px 20px 4px 10px}
+.pdfbottom .pills{margin:0 auto 0 0;gap:3px}.pdfbottom .icon{font-size:1.18rem;width:29px;height:29px}
+.pdfbottom .link,#openOriginal{font-size:.82rem}#currentZoom{min-width:48px;font-variant-numeric:tabular-nums}
+@media(max-height:750px){#rail .logo{padding-top:17px;padding-bottom:20px}#foot{padding:8px 0 12px}#foot .navitem{padding-block:7px}#nav,#foot{gap:3px}}
+@media(max-width:590px){#pdfbar{gap:5px;padding:6px}#pdfbar .dragtitle{display:none}#pdfbar #pgo{gap:3px}.pdfbottom{padding-inline:9px}}
+@media(max-width:350px){#pdfbar #pgo .pagejump{display:none}}
 
 </style></head>
 <body><div id="root">
@@ -1895,34 +1915,161 @@ function enriched(raw){
  return processWork(w)
 }
 
+
 const viewer=$('#pdfwin');
-let objectURL='',renderTicket=0;
-function hidePdf(){renderTicket++;viewer.hidden=true;viewer.innerHTML='';if(objectURL)URL.revokeObjectURL(objectURL);objectURL='';activePDF={}}
+let objectURL='', renderTicket=0, liveBook=null;
+function releasePages(){
+ const r=liveBook;if(!r)return;liveBook=null;
+ clearTimeout(r.delayed);cancelAnimationFrame(r.frame||0);r.resize?.disconnect();r.watch?.disconnect();
+ for(const el of r.drawn){stopPaint(el)}
+ if(r.job)r.job.destroy().catch(()=>{});
+}
+function hidePdf(){
+ ++renderTicket;releasePages();viewer.hidden=true;viewer.innerHTML='';
+ if(objectURL)URL.revokeObjectURL(objectURL);objectURL='';activePDF={}
+}
+function stopPaint(el){
+ const paint=el.paint;el.paint=null;
+ if(paint){paint.task?.cancel();paint.text?.cancel?.();paint.page?.cleanup()}
+ el.replaceChildren()
+}
+function pageInfo(r,num){
+ if(liveBook!==r)return;
+ const out=$('#pnum');activePDF.page=num;
+ if(document.activeElement!==out)out.value=String(num);
+ $('#pdfprev').disabled=num<=1;$('#pdfnext').disabled=num>=r.total;
+ $('#openOriginal').href=objectURL+'#page='+num+'&zoom=page-width&navpanes=0'
+}
+function goPage(p){
+ const r=liveBook;if(!r?.pages)return;
+ const n=Math.max(1,Math.min(Number(p)||1,r.total));
+ r.area.scrollTop=Math.max(0,r.pages[n-1].offsetTop-9);
+ r.area.scrollLeft=0;pageInfo(r,n);$('#pnum').value=String(n)
+}
+function scrollPage(r){
+ const y=r.area.scrollTop+Math.min(130,r.area.clientHeight*.26);
+ let l=0,h=r.pages.length;
+ while(l+1<h){const m=(l+h)>>1;if(r.pages[m].offsetTop<=y)l=m;else h=m}
+ if(activePDF.page!==l+1)pageInfo(r,l+1)
+}
+function layoutPages(r,initial=false){
+ if(liveBook!==r||!r.pages)return;
+ const target=activePDF.page,current=r.pages[target-1],area=r.area;
+ const ratio=initial?0:Math.max(0,(area.scrollTop+9-current.offsetTop)/Math.max(1,current.clientHeight));
+ r.width=Math.max(175,Math.floor((area.clientWidth-20)*r.zoom));
+ r.stack.style.width=r.width+'px';r.stack.style.setProperty('--fallbackR',r.ratio);
+ area.scrollTop=Math.max(0,current.offsetTop-9+ratio*current.clientHeight);
+ if(!initial)for(const el of r.drawn){stopPaint(el);drawSheet(r,el)}
+ $('#currentZoom').textContent=Math.round(100*r.zoom)+'%';pageInfo(r,target)
+}
+function zoomPage(d){
+ const r=liveBook;if(!r?.pages)return;
+ r.zoom=d==='fit'?1:Math.max(.6,Math.min(2.8,Math.round((r.zoom+Number(d))*10)/10));
+ layoutPages(r)
+}
+async function drawSheet(r,el){
+ if(liveBook!==r||el.paint)return;
+ const paint=el.paint={},alive=()=>liveBook===r&&el.paint===paint;
+ const n=Number(el.dataset.p);
+ try{
+  const pg=await r.pdf.getPage(n);if(!alive())return;paint.page=pg;
+  const base=pg.getViewport({scale:1}),view=pg.getViewport({scale:r.width/base.width});
+  if(!Number.isFinite(view.height)||view.height<1||view.height>35000)throw Error('无效页面');
+  const old=el.offsetHeight,rect=base.height/base.width;
+  el.style.setProperty('--pageR',rect);
+  if(n<activePDF.page&&Math.abs(old-el.offsetHeight)>1)r.area.scrollTop+=el.offsetHeight-old;
+  const cv=document.createElement('canvas'),factor=Math.min(Math.max(window.devicePixelRatio||1,1.85),2.5,Math.sqrt(8500000/(view.width*view.height)),7900/view.height,7900/view.width);
+  cv.width=Math.ceil(view.width*factor);cv.height=Math.ceil(view.height*factor);
+  cv.setAttribute('aria-label','原文第 '+n+' 页');
+  const ctx=cv.getContext('2d',{alpha:false});
+  paint.task=pg.render({canvas:cv,canvasContext:ctx,viewport:view,transform:[factor,0,0,factor,0,0],background:'rgb(255,255,255)'});
+  await paint.task.promise;if(!alive())return;paint.task=null;
+  el.replaceChildren(cv);
+  if(r.api.TextLayer&&!view.rotation)try{
+   const layer=document.createElement('div');
+   layer.className='pdftxt';layer.style.setProperty('--total-scale-factor',String(view.scale*view.userUnit||view.scale));
+   el.appendChild(layer);
+   paint.text=new r.api.TextLayer({textContentSource:pg.streamTextContent({includeMarkedContent:false}),container:layer,viewport:view});
+   await paint.text.render();paint.text=null
+  }catch{}
+ }catch(err){
+  if(!alive())return;
+  el.innerHTML='<div class="pdfissue">第 '+n+' 页未能绘制。可在新窗口查看原文。'+B('paintAgain','重新加载',String(n),'link')+'</div>'
+ }
+}
+async function mountReader(b,ticket){
+ const area=$('#pdfembed'),r={area,drawn:new Set(),zoom:1,frame:0};
+ liveBook=r;
+ try{
+  const [api,bytes]=await Promise.all([pdfjs(),b.arrayBuffer()]);
+  if(liveBook!==r||ticket!==renderTicket)return;
+  r.api=api;
+  r.job=api.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,useSystemFonts:true,useWorkerFetch:false,BinaryDataFactory:LocalFonts,useWasm:false,disableFontFace:false,verbosity:0,stopAtErrors:false,enableXfa:false});
+  r.pdf=await r.job.promise;if(liveBook!==r)return;
+  r.total=activePDF.n=r.pdf.numPages;
+  if(!r.total||r.total>10000)throw Error('请使用新窗口阅读此文件');
+  activePDF.page=Math.min(r.total,activePDF.page);
+  const sample=await r.pdf.getPage(activePDF.page);if(liveBook!==r)return;
+  const view=sample.getViewport({scale:1});r.ratio=view.height/view.width;
+  $('#pnum').max=r.total;$('#pagetotal').textContent='/ '+r.total;
+  const stack=r.stack=document.createElement('div');stack.className='pdfstack';
+  r.pages=Array.from({length:r.total},(_,i)=>{
+   const el=document.createElement('div');el.className='pdfsheet';el.dataset.p=i+1;stack.append(el);return el
+  });
+  area.replaceChildren(stack);
+  layoutPages(r,true);
+  r.watch=new IntersectionObserver(changes=>{
+   if(liveBook!==r)return;
+   for(const e of changes){
+    const el=e.target;
+    if(e.isIntersecting){r.drawn.add(el);drawSheet(r,el)}
+    else if(r.drawn.delete(el))stopPaint(el)
+   }
+  },{root:area,rootMargin:'300px 0px'});
+  for(const el of r.pages)r.watch.observe(el);
+  area.addEventListener('scroll',()=>{if(!r.frame)r.frame=requestAnimationFrame(()=>{r.frame=0;if(liveBook===r)scrollPage(r)})},{passive:true});
+  area.addEventListener('keydown',e=>{
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();goPage(activePDF.page+(e.key==='ArrowRight'?1:-1))}
+  });
+  let width=area.clientWidth;
+  r.resize=new ResizeObserver(()=>{if(width!==area.clientWidth){width=area.clientWidth;clearTimeout(r.delayed);r.delayed=setTimeout(()=>layoutPages(r),100)}});
+  r.resize.observe(area)
+ }catch(err){
+  if(liveBook!==r)return;
+  area.innerHTML='<div class="pdfissue">'+(err.name==='PasswordException'?'这份 PDF 需要密码，请在新窗口中解锁。':'当前版本未能在小窗显示。可重新加载或打开原件。')+'<div class="pills">'+B('retryReader','重新加载','','outline small')+ext(objectURL+'#page='+activePDF.page,'查看原件')+'</div></div>'
+ }
+}
 async function showPdf(id,p='1',hint=''){
  const w=get(id);if(!w)return;
- const choices=w.pdf?.filter(([h])=>bound.has(h)||localMode)||[];
+ const choices=w.pdf?.filter(([h])=>bound.has(h))||[];
  const candidate=(hint?choices.find(x=>x[0].startsWith(hint)):null)||(!hint?choices[0]:null);
  const h=hint&&w.hash?.startsWith(hint)&&bound.has(w.hash)?w.hash:candidate?.[0]||(!hint&&bound.has(w.hash)?w.hash:null);
  if(!h||!HASH.test(h)){toast('请先关联此版本的 PDF');return uploadHome(id)}
  const page=Math.max(1,parseInt(p,10)||1),n=h===w.hash?w.n:candidate?.[1];
+ if(activePDF.id===id&&activePDF.h===h&&liveBook?.pages){goPage(page);return}
  const ticket=++renderTicket;
- let url='';
- if(bound.has(h)){
-  const b=inSession.get(h)||await dbRead('pdf',h);if(ticket!==renderTicket)return;
-  if(!b)return toast('未找到文件，请重新关联');
-  if(objectURL)URL.revokeObjectURL(objectURL);
-  url=objectURL=URL.createObjectURL(b.type==='application/pdf'?b:new Blob([b],{type:'application/pdf'}));
- }else url=new URL(h.slice(0,20)+'.pdf',baseDir).href;
- const src=url+'#page='+page+'&zoom=page-width&navpanes=0';
+ const b=inSession.get(h)||await dbRead('pdf',h);if(ticket!==renderTicket)return;
+ if(!b)return toast('未找到文件，请重新关联');
+ releasePages();
+ if(objectURL)URL.revokeObjectURL(objectURL);
+ objectURL=URL.createObjectURL(b.type==='application/pdf'?b:new Blob([b],{type:'application/pdf'}));
+ const src=objectURL+'#page='+page+'&zoom=page-width&navpanes=0';
  activePDF={id,h,page,n};
  viewer.hidden=false;
  viewer.innerHTML=`<div id="pdfbar"><span class="dragtitle">${icon('pdf',18)} <b>${esc(w.id.slice(0,9))}</b> ${candidate?.[2]&&candidate[2]!=='PDF'?tag(candidate[2],'warn'):''}</span>
- <form id="pgo"><label>跳至 <input type="number" id="pnum" aria-label="原文物理页" value="${page}" min="1" max="${n||99999}"></label><small> / ${n||'—'}</small><button type="submit" class="pagejump">定位</button></form>
- <span class="flex"></span>${ext(src,'新窗口','link')}${B('expandpdf',icon('expand',17),'','icon','放大或还原')}${B('hidepdf',icon('close',20),'','icon','关闭原文')}</div>
+ <form id="pgo"><button type="button" id="pdfprev" class="icon" data-act="turnSheet" data-val="-1" aria-label="上一页">${icon('back',17)}</button>
+ <input type="number" id="pnum" aria-label="原文物理页" value="${page}" min="1" max="${n||99999}"><small id="pagetotal"> / ${n||'—'}</small>
+ <button type="button" class="icon" id="pdfnext" data-act="turnSheet" data-val="1" aria-label="下一页">${icon('next',17)}</button><button type="submit" class="pagejump">定位</button></form>
+ <span class="flex"></span><a id="openOriginal" href="${esc(src)}" target="_blank" rel="noopener noreferrer" class="link">新窗口</a>${B('expandpdf',icon('expand',17),'','icon','放大或还原')}${B('hidepdf',icon('close',20),'','icon','关闭原文')}</div>
  <div class="pdfsubtitle">${esc(w.t)}</div>
- <iframe id="pdfembed" title="原文 · ${esc(w.t)}" src="${esc(src)}"></iframe><div class="pdfbottom"><small>如原文已移动，可重新关联文件。</small>${B('attach','关联 PDF',id,'link')}</div>`;
+ <div id="pdfembed" tabindex="0" role="region" aria-label="原文页面"><div class="pdfissue">正在打开第 ${page} 页…</div></div>
+ <div class="pdfbottom"><div class="pills">${B('zoomSheet','−','-0.2','icon','缩小页面')}<button id="currentZoom" class="link" data-act="zoomSheet" data-val="fit" title="适合宽度">100%</button>${B('zoomSheet','+','0.2','icon','放大页面')}</div>
+ <a href="${esc(objectURL)}" download="${esc(id)}.pdf" class="link">保存原文</a>${B('attach','关联 PDF',id,'link')}</div>`;
  setMeta(id,{last:Date.now()});
+ if(typeof document.createElement==='function')await mountReader(b,ticket)
 }
+
+
 viewer.addEventListener('pointerdown',ev=>{
  if(!ev.target.closest('#pdfbar')||ev.target.closest('form,button,a,input')||viewer.classList.contains('expanded')||innerWidth<720)return;
  const box=viewer.getBoundingClientRect(),x=ev.clientX,y=ev.clientY;
@@ -2036,11 +2183,11 @@ async function boot(){
  const userInit=openStore().then(loadPersonal).then(()=>storageOk=true).catch(()=>storageOk=false);
  $('#payload').textContent=await getParts('collection',5);
  DB=JSON.parse(new TextDecoder().decode(await unpack('payload')));$('#payload').textContent='';
- await userInit;if(storageOk)try{await loadBound()}catch{toast('未能载入原文索引，可重新关联文件夹。')}
+ publicExtras();await userInit;if(storageOk)try{await loadBound()}catch{toast('未能载入原文索引，可重新关联文件夹。')}
  DB.w.forEach(processWork);rebuild();openAtStart();render();if(!storageOk)toast('本地存储不可用，请用普通浏览器窗口打开。')
 }
 const editionHash='51ab98590972336efcc441a08246ae0c8cfb7d4ca9fc670345d5cd9ca9f208f5';
-const inSession=new Map(),openPDF='https://digital-governance-static-research-20261107.upbeatgoose67.chatgpt.site/api/v1/pdf/W0032.pdf';
+const inSession=new Map();
 const ledgerGroups={first:'第一批',article:'其余论文与章节',book:'专著与编著',web:'政策与报告',processing:'已有材料待核读',version:'版本核对',missing:'题录待补',cloud:'另有存档'};
 let localChapters=[],assetLoader,locating=false;
 async function getParts(base,n){
@@ -2059,13 +2206,13 @@ async function primeEngine(){
 const uriQ=title=>'https://scholar.google.com/scholar?q='+encodeURIComponent('"'+title+'"');
 function entryLinks(w){
  const links=(w.acq?.links||[]).map(([name,url])=>ext(url,esc(name),'link')).join('');
- return (w.id==='W0032'?ext(openPDF,'开放原文'):'')+links+ext(uriQ(w.t),'检索题名','link')
+ return links+ext(uriQ(w.t),'检索题名','link')
 }
 function extraSources(w){
  if(w.isnew)return '';
  const a=w.acq||{},ch=['W0338','W0845','W0846'].includes(w.id);
  const ask=a.request&&!edits[w.id]&&a.group!=='cloud'?`<p class="muted">${esc(a.request)}</p>`:'';
- return `<section class="sources">${ch&&localChapters.length?B('openChapter','读章节底本',w.id,'outline small'):''}${ask}<div class="pills">${entryLinks(w)}${!readable(w)&&w.id!=='W0032'?B('pairHome','关联原文文件夹','','link'):''}</div></section>`
+ return `<section class="sources">${ch&&localChapters.length?B('openChapter','读章节底本',w.id,'outline small'):''}${ask}<div class="pills">${entryLinks(w)}${!readable(w)?B('pairHome','关联原文文件夹','','link'):''}</div></section>`
 }
 function noPairHint(w){
  if(!w.e.length||readable(w))return '';
@@ -2181,6 +2328,30 @@ function openAtStart(){
  if(p.get('setup')==='local')pairHome()
 }
 
+
+
+Object.assign(handlers,{
+ turnSheet:d=>goPage(activePDF.page+Number(d)),
+ zoomSheet:zoomPage,
+ paintAgain:v=>{const r=liveBook,el=r?.pages?.[+v-1];if(el){stopPaint(el);drawSheet(r,el)}},
+ retryReader:()=>{const {id,h,page}=activePDF;releasePages();return showPdf(id,page,h)}
+});
+const extraURLs={"W0726": ["Brookings", "https://www.brookings.edu/books/sharing-power/"], "W0728": ["Oxford Academic", "https://academic.oup.com/book/44899"], "W0749": ["JSTOR", "https://www.jstor.org/stable/j.ctv24w65n4"], "W0750": ["出版社 · 第四版", "https://www.simonandschuster.com/books/Administrative-Behavior-4th-Edition/Herbert-A-Simon/9780684835822"], "W0751": ["Wiley · 第二版", "https://www.wiley.com/en-us/shop/general-introductory-business-management/organizations-2nd-edition-p-9780631186311"], "W0782": ["转载 · 核对文字", "https://www.aisixiang.com/data/59122.html"], "W0855": ["MIT Press", "https://mitpress.mit.edu/9780262121743/a-theory-of-incentives-in-procurement-and-regulation/"]};
+function publicExtras(){
+ for(const w of DB.w){
+  if(extraURLs[w.id]){w.acq.links=[extraURLs[w.id],...(w.acq.links||[])];w.url=extraURLs[w.id][1]}
+  if(w.id==='W0750'||w.id==='W0751')w.acq.request+=' 当前链接为后续版次，引用时请按实物页码核对。';
+  const links=w.acq?.links;
+  if(!links)continue;
+  const labels=links.map(a=>a[0]);
+  for(const a of links){
+   if(labels.filter(l=>l===a[0]).length>1)try{
+    const host=new URL(a[1]).hostname;
+    a[0]=({'www.rcpp.pku.edu.cn':'北大研究中心','ir.pku.edu.cn':'北大机构库'}[host]||host.replace(/^www\./,''))
+   }catch{}
+  }
+ }
+}
 
 boot().catch(e=>{stage.innerHTML=empty('索引未成功加载','请刷新页面，或用新版 Chrome、Safari 打开。'+e.message);console.error(e)});
 
