@@ -1509,7 +1509,7 @@ function pageLink(w,p,h){
 function quote(w,e,status=''){
  if(!e)return '';
  const [id,p,text,note,h,loc,printed]=e;
- return `<div class="quote" ${status?'':'id="'+esc(id)+'"'}><div class="pills">${pageLink(w,p,h)} ${printed&&String(printed)!==String(p)?tag('印刷页 '+printed):''} ${status?tag(checks[status]||'待核',status==='direction_conflict'?'warn':''):''} ${loc==='page_fuzzy'||loc==='not_found'?tag('原句定位待核','warn'):''}</div><p>${esc(text||note||'已登记证据位置，关联本机原文后可查看摘录。')}</p>${note&&text?`<details><summary>核读说明</summary><small>${esc(note)}</small></details>`:''}<small>${esc(id)}</small></div>`
+ return `<div class="quote" ${status?'':'id="'+esc(id)+'"'}><div class="pills">${pageLink(w,p,h)} ${printed&&String(printed)!==String(p)?tag(String(printed).startsWith('电子版第 ')?printed:'印刷页 '+printed):''} ${status?tag(checks[status]||'待核',status==='direction_conflict'?'warn':''):''} ${loc==='page_fuzzy'||loc==='not_found'?tag('原句定位待核','warn'):''}</div><p>${esc(text||note||'已登记证据位置，关联本机原文后可查看摘录。')}</p>${note&&text?`<details><summary>核读说明</summary><small>${esc(note)}</small></details>`:''}<small>${esc(id)}</small></div>`
 }
 function refs(w,ids){return (ids||[]).map(i=>w.e.find(x=>x[0]===i)).filter(Boolean).map(e=>pageLink(w,e[1],e[4])).filter((s,i,m)=>m.indexOf(s)===i).join(' ')}
 function claim(w,c){
@@ -2082,12 +2082,12 @@ viewer.addEventListener('pointerdown',ev=>{
 });
 addEventListener('resize',()=>{if(!viewer.hidden){viewer.style.left='';viewer.style.top=''}});
 function about(){
- dialog('中国数字治理文献库',`<p>以 v1.9 规范母本为基础，含 910 项题录、8,718 条主张、9,252 条证据及 8,009 条关联。统计单位为文献条目，包含专著、章节、政策材料和研究论文。</p>
+ dialog('中国数字治理文献库',`<p>以 v1.9 规范母本为基础，含 917 项题录、8,754 条主张、9,288 条证据及 8,045 条关联。统计单位为文献条目，包含专著、章节、政策材料和研究论文。</p>
  <h3>怎样读这套资料</h3>
  <p>“导读顺序”先展示组织权力、协同、人工智能、行政负担等代表性研究，之后按核读与年份排列。搜索多个词可用空格，结果须同时命中。</p>
  <p>基础库中 576 项有系统性全文核读，117 项为部分正文，16 项为定向全文或章节，2 项为摘要，183 项仅有题录。核读和导读由 AI 整理，保留原始证据边界。</p>
  <p>主题、理论和方法采用规则匹配，供查找和对读。问题页呈现 67 个已有争论、25 个候选问题和 438 条逐篇判断。数量反映库内覆盖，少有研究不代表已确认学术空白。</p>
- <p>共 9,213 条证据有 PDF 物理页码。配套的本机目录有 730 份文件，可匹配 737 项，含合辑、章节、书评和预印本。点击“关联原文”后可在小窗核对。私人原文、摘录、笔记均在浏览器内处理。</p>
+ <p>共 9,249 条证据有 PDF 物理页码。配套的本机目录有 737 份文件，可匹配 744 项，含合辑、章节、书评和预印本。点击“关联原文”后可在小窗核对。私人原文、摘录、笔记均在浏览器内处理。</p>
  <p>快捷键　⌘ / Ctrl + K 检索，Esc 关闭浮窗。点击书签收藏，选择 2 至 4 篇加入对读。</p>
  <details><summary>开源组件许可</summary><pre>${esc($('#licenses').textContent)}</pre></details>`)
 }
@@ -2186,14 +2186,14 @@ async function boot(){
  publicExtras();await userInit;if(storageOk)try{await loadBound()}catch{toast('未能载入原文索引，可重新关联文件夹。')}
  DB.w.forEach(processWork);rebuild();openAtStart();render();if(!storageOk)toast('本地存储不可用，请用普通浏览器窗口打开。')
 }
-const editionHash='3a6b49093bcd4524c98f893257ed6a81e810cd4522d3e2a9738f0ce6447a5fee';
+const editionHash='a67a90f2e6cddea94cee5cc33cb8f9fb94d6a7c5dfd01a69ee7d0ded60802021';
 const inSession=new Map();
 const ledgerGroups={first:'第一批',article:'其余论文与章节',book:'专著与编著',web:'政策与报告',processing:'已有材料待核读',version:'版本核对',missing:'题录待补',cloud:'另有存档'};
 let localChapters=[],assetLoader,locating=false;
-const compatibleEditions=new Set([editionHash,'c822ab4e64a8ed34b5001669ec41a4f5fca4dff4f686b638edcf77c3462ee180','c38436da21e4a5b49bb950b43e30297bdb9d78142135593c18b1a99b91e567cc','51ab98590972336efcc441a08246ae0c8cfb7d4ca9fc670345d5cd9ca9f208f5']);
+const compatibleEditions=new Set([editionHash,'3a6b49093bcd4524c98f893257ed6a81e810cd4522d3e2a9738f0ce6447a5fee','c822ab4e64a8ed34b5001669ec41a4f5fca4dff4f686b638edcf77c3462ee180','c38436da21e4a5b49bb950b43e30297bdb9d78142135593c18b1a99b91e567cc','51ab98590972336efcc441a08246ae0c8cfb7d4ca9fc670345d5cd9ca9f208f5']);
 async function getParts(base,n){
  const sets=await Promise.all(Array.from({length:n},async(_,i)=>{
-  const file=base==='collection'?`collection-${i+1}-W0895.txt`:`${base}-${i+1}.txt`;
+  const file=base==='collection'&&i===4?'collection-5-W0902.txt':base==='collection'?`collection-${i+1}-W0895.txt`:`${base}-${i+1}.txt`;
   const res=await fetch(`./${file}?v=261230a`,{credentials:'omit',referrerPolicy:'no-referrer'});
   if(!res.ok)throw Error('文库文件载入失败，请刷新页面。');
   return (await res.text()).trim()
