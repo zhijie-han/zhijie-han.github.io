@@ -1367,14 +1367,46 @@ const buckets={top:topics,the:theories,met:methods};
 const readable=w=>!!w&&(bound.has(w.hash)||w.pdf?.some(([h])=>localMode||bound.has(h)));
 const byDate=(a,b)=>(b.y||0)-(a.y||0)||(!!b.f-!!a.f)||a.id.localeCompare(b.id);
 const byGuide=(a,b)=>rank(a.id)-rank(b.id)||Number(!!b.f)-Number(!!a.f)||byDate(a,b);
+
+const importedEditions={"324b49c8137dab7d63b40c096c1ffc7b":["W0880",12],"18872f4653a899842e5660a75e635923":["W0881",10],"ede82816e57690401f25fa4ef16d0267":["W0882",3],"62190efc4a036c34b704a04a6e567531":["W0883",170],"220bc2b3b783651aa03b6888f9895250":["W0884",237],"eed1db80e58406b60f315534dec0a45e":["W0885",9],"78921f58c6c8319b020c93b3e1cca440":["W0886",10],"e856daa64703eb485403d36e88e3f31e":["W0887",4],"9dbeec96dda34fb40baadc5750aec97d":["W0888",14],"3e9fa1c780f3cce77a4bfd1c6b78a5be":["W0889",12],"f2921067f7e024a7886a0bfc5f265bc2":["W0890",14],"b06564ad04d8b5554b3d99d2bc66d16b":["W0891",16],"c4998283ea93b69ec564e9bd1620c08f":["W0892",16],"b69d783446f3d4ea195fe1e951f5f226":["W0893",29],"062dfd551fe26ad1862518ff162cda69":["W0894",29],"fc11fdc85d5f71b5ca90e1eb5f654f22":["W0895",8],"d3a0c041c5dd0ae7854ce5a9a80b2f24":["W0896",22],"2f4750edc3054f25e9353671e4c621a5":["W0897",23],"b77f2d366f4cd149d8d48d2ba8719a5f":["W0898",18],"7ca0bc7c53253c257144c58d33061908":["W0899",15],"d8b7df72765d1706762d4409ed3d5900":["W0900",28],"aca3280b4e0cf3e3007897fee4d0e533":["W0901",22],"a996f188fca260c94ef0f8028b0b30b9":["W0902",22],"06457606d71ff9f26d62aab6b9d2a31d":["W0215",11],"4aa86f82d87eab2e5c0eeb92cca32f78":["W0215",11]};
+const localMatches=new Map();
+let linkedCopies=[];
+async function identifyLocalPdf(hash){
+ if(!hash||localMatches.has(hash))return;
+ const key=await sha(new TextEncoder().encode('dg-read-v1:'+hash));
+ const match=importedEditions[key.slice(0,32)];
+ if(match)localMatches.set(hash,match);
+}
 function rebuild(){
  const merged=DB.w.map(w=>{const edit=edits[w.id];return edit?enriched({...w,...edit}):w});
- all=[...merged,...Object.values(edits).filter(w=>w.id.startsWith('U')).map(enriched)];
- WORK=new Map(all.map(w=>[w.id,w])); people=network(all);
+
+ const official=new Map(merged.map(w=>[w.id,w]));
+ const additions=[];
+ linkedCopies=[];
+ for(const edit of Object.values(edits)){
+  if(!edit.id.startsWith('U'))continue;
+  const copy=enriched(edit),match=localMatches.get(edit.hash);
+  const target=match&&official.get(match[0]);
+  if(!target){additions.push(copy);continue}
+  copy.catalogId=target.id;
+  linkedCopies.push(copy);
+  const w={...target,importId:copy.id};
+  if(bound.has(edit.hash)){
+   const versions=w.pdf||[];
+   if(!versions.some(([h])=>bound.has(h))){
+    w.pdf=[[edit.hash,match[1],'本机导入'],...versions.filter(v=>v[0]!==edit.hash)];
+    w.e=w.e.map(e=>e[1]&&e[1]<=match[1]?[...e.slice(0,4),edit.hash.slice(0,20),...e.slice(5)]:e);
+   }
+   if(!w.fulltext&&copy.fulltext)w.fulltext=copy.fulltext;
+  }
+  official.set(w.id,processWork(w));
+ }
+ all=[...official.values(),...additions];
+ WORK=new Map([...all,...linkedCopies].map(w=>[w.id,w])); people=network(all);
  questions=[...DB.d,...DB.g];pairs=pairs.filter(i=>WORK.has(i));
 }
 function nav(){
- const counts={library:all.length,fav:all.filter(o=>meta(o.id).fav).length,note:all.filter(o=>paperNotes(o).trim()).length,box:Object.keys(edits).length};
+ const counts={library:all.length,fav:[...all,...linkedCopies].filter(o=>meta(o.id).fav).length,note:[...all,...linkedCopies].filter(o=>paperNotes(o).trim()).length,box:Object.keys(edits).length};
  $('#nav').innerHTML=views.map(([k,v],i)=>`${i===6?'<div class="railrule"></div><div class="railtitle">个人阅读</div>':''}${B('view',icon(k,19)+v+(counts[k]!=null?`<span>${num(counts[k])}</span>`:''),k,'navitem '+(S.v===k?'current':''))}`).join('');
  $('#foot').innerHTML=B('pairHome',icon('pdf',18)+'关联原文','','navitem')+B('storage',icon('db',18)+'数据与备份','','navitem')+B('about',icon('info',18)+'文库说明','','navitem');
  $('#compare').innerHTML=icon('comp',17)+`<span>对读</span>${pairs.length?'<b>'+pairs.length+'</b>':''}`;
@@ -1399,7 +1431,7 @@ function openPaper(id,tab='read',anchor=''){
  if(anchor){const el=document.getElementById(anchor);if(el){el.open=true;el.classList.add('found');el.scrollIntoView({block:'center'})}}
 }
 function filtered(){
- let rows=all,terms=S.q.split(/\s+/).map(norm).filter(Boolean),scores=new Map();
+ let rows=['box','clock','fav','note'].includes(S.v)?[...all,...linkedCopies]:all,terms=S.q.split(/\s+/).map(norm).filter(Boolean),scores=new Map();
  if(S.v==='fav')rows=rows.filter(w=>meta(w.id).fav);
  if(S.v==='note')rows=rows.filter(w=>paperNotes(w).trim());
  if(S.v==='clock')rows=rows.filter(w=>meta(w.id).last);
@@ -1465,7 +1497,7 @@ function reader(w){
  const n=w.e.length,linked=DB.d.filter(d=>d.works.includes(w.id)).length;
  return `<div class="rhead"><div class="rowflex">${B('list',icon('back',18)+'列表','','back narrow')}<span class="code">${esc(w.id.slice(0,13))}</span><span class="flex"></span>${joint(w)}${favBtn(w)}${pdfAction(w)}</div>
  <h2>${esc(w.t)}</h2><div class="rby">${authorsHTML(w)}${w.y?' <span>·</span> '+esc(w.y):''} <span>·</span> ${esc(w.type)}</div>
- <div class="smallmeta">${esc(w.state)}${w.pdf?.length&&readable(w)?'　·　'+w.pdf[0][1]+' 页'+(w.pdf[0][2]==='PDF'?'':' · '+w.pdf[0][2]):w.n?'　·　'+w.n+' 页':''}${w.doi?'　'+ext('https://doi.org/'+encodeURI(w.doi),'DOI'):''}${w.url?'　'+ext(w.url,'出版页'):''}${edits[w.id]?B('edit','编辑资料',w.id,'link right'):''}</div></div>
+ <div class="smallmeta">${esc(w.state)}${w.catalogId?B('paper','已收录 · '+w.catalogId,w.catalogId,'link'):w.importId?B('paper','个人导入记录',w.importId,'link'):''}${w.pdf?.length&&readable(w)?'　·　'+w.pdf[0][1]+' 页'+(w.pdf[0][2]==='PDF'?'':' · '+w.pdf[0][2]):w.n?'　·　'+w.n+' 页':''}${w.doi?'　'+ext('https://doi.org/'+encodeURI(w.doi),'DOI'):''}${w.url?'　'+ext(w.url,'出版页'):''}${edits[w.id]?B('edit','编辑资料',w.id,'link right'):''}</div></div>
  <div class="rtabs">${[['read','速读'],['claims','主张与证据'+(n?' '+n:'')],['around','关联研究'],['notes','笔记'+(paperNotes(w)?' •':'')]].map(([v,t])=>B('tab',t,v,'tab '+(S.tab===v?'active':''))).join('')}</div>
  <div class="rcontent">${S.tab==='notes'?notesPane(w):S.tab==='around'?aroundPane(w):S.tab==='claims'?claimsPane(w):quickPane(w)}</div>`
 }
@@ -1500,8 +1532,8 @@ const claimType={descriptive:'描述',causal_mechanism:'机制解释',conceptual
 const attribute={author_claim:'作者主张',author_observation:'作者观察',researcher_synthesis:'研究者综合',author_inference:'作者推论',unknown:'归属待核',hypothesis:'假设',original_fact:'原文事实',inherited_AI_paraphrase:'AI 转述'};
 const checks={direction_conflict:'方向冲突',semantic_partially_supported:'部分支持',verbatim_string_verified:'文字匹配',profile_link_present:'核读关联',targeted_claim_link_present:'定向关联',algorithm_topic_card_link:'专题关联',algorithm_topic_child_card_link:'章节关联',algorithm_pending_review:'待核',pending:'语义待核'};
 function pageLink(w,p,h){
- if(!p||!h)return tag('页码未定');
- const file=w.pdf?.find(f=>f[0].startsWith(h)&&p<=f[1]);
+ if(!p)return tag('页码未定');
+ const file=h&&w.pdf?.find(f=>f[0].startsWith(h)&&p<=f[1]);
  if(file&&readable(w)&&(localMode||bound.has(file[0]))||w.hash?.startsWith(h)&&bound.has(w.hash))return B('pdf',icon('pdf',14)+'第 '+p+' 页',w.id+'|'+p+'|'+h,'pagejump');
  if(w.hash&&bound.has(w.hash)&&(!w.n||p<=w.n))return B('pdf','第 '+p+' 页 · 核对版本',w.id+'|'+p+'|'+w.hash,'pagejump');
  return B('attach','第 '+p+' 页 · 关联原文',w.id,'link')
@@ -1509,7 +1541,7 @@ function pageLink(w,p,h){
 function quote(w,e,status=''){
  if(!e)return '';
  const [id,p,text,note,h,loc,printed]=e;
- return `<div class="quote" ${status?'':'id="'+esc(id)+'"'}><div class="pills">${pageLink(w,p,h)} ${printed&&String(printed)!==String(p)?tag(String(printed).startsWith('电子版第 ')?printed:'印刷页 '+printed):''} ${status?tag(checks[status]||'待核',status==='direction_conflict'?'warn':''):''} ${loc==='page_fuzzy'||loc==='not_found'?tag('原句定位待核','warn'):''}</div><p>${esc(text||note||'已登记证据位置，关联本机原文后可查看摘录。')}</p>${note&&text?`<details><summary>核读说明</summary><small>${esc(note)}</small></details>`:''}<small>${esc(id)}</small></div>`
+ return `<div class="quote" ${status?'':'id="'+esc(id)+'"'}><div class="pills">${pageLink(w,p,h)} ${printed&&String(printed)!==String(p)?tag(String(printed).startsWith('电子版第 ')?printed:'印刷页 '+printed):''} ${status?tag(checks[status]||'待核',status==='direction_conflict'?'warn':''):''} ${loc==='page_fuzzy'||loc==='not_found'?tag('原句定位待核','warn'):''}</div><p>${esc(text||note||(readable(w)?'点击页码核对原文。关联新版原文文件夹可显示摘录。':'已登记证据位置，关联本机原文后可查看摘录。'))}</p>${note&&text?`<details><summary>核读说明</summary><small>${esc(note)}</small></details>`:''}<small>${esc(id)}</small></div>`
 }
 function refs(w,ids){return (ids||[]).map(i=>w.e.find(x=>x[0]===i)).filter(Boolean).map(e=>pageLink(w,e[1],e[4])).filter((s,i,m)=>m.indexOf(s)===i).join(' ')}
 function claim(w,c){
@@ -1704,7 +1736,7 @@ async function setMeta(i,part){
 async function loadPersonal(){
  if(!dbase)return;
  const [personal,updates,hashes]=await Promise.all([dbRead('private'),dbRead('edits'),dbRead('pdf',undefined,true)]);
- userMap=Object.fromEntries(personal.map(z=>[z.id,z]));edits=Object.fromEntries(updates.map(z=>[z.id,z]));bound=new Map(hashes.map(h=>[h,true]));for(const h of inSession.keys())bound.set(h,true);
+ await Promise.all(updates.map(x=>identifyLocalPdf(x.hash)));userMap=Object.fromEntries(personal.map(z=>[z.id,z]));edits=Object.fromEntries(updates.map(z=>[z.id,z]));bound=new Map(hashes.map(h=>[h,true]));for(const h of inSession.keys())bound.set(h,true);
 }
 async function saveNote(el,manual=false){
  if(!el)return;const id=el.id==='ideas'?'_ideas':el.dataset.key;
@@ -1809,7 +1841,7 @@ async function commitForm(){
  const ops=[['edits',id,upd]];if(file)ops.push(['pdf',hash,file]);
  taskBusy=true;
  try{
-  await dbSave(ops);bound.set(hash,true);edits[id]=upd;rebuild();incoming.push(id);
+  await identifyLocalPdf(hash);await dbSave(ops);bound.set(hash,true);edits[id]=upd;rebuild();incoming.push(id);
   taskBusy=false;if(!file){modal.close();openPaper(id);toast('资料和索引已更新')}else await nextFile();
  }catch(e){toast('没有保存。请检查浏览器存储空间。');taskBusy=false}
 }
@@ -1819,7 +1851,7 @@ function download(blob,name){const el=document.createElement('a'),u=URL.createOb
 function exportMD(w){download(new Blob(['# '+w.t+'\n\n'+names(w)+' · '+(w.y||'')+' · '+w.id+'\n\n'+(w.doi?'https://doi.org/'+w.doi+'\n\n':'')+paperNotes(w)+'\n'],{type:'text/markdown;charset=utf-8'}),w.id+'-阅读笔记.md')}
 function storage(){
  dialog('数据与备份',`<p>${storageOk?'资料保存在这个浏览器中。清除站点数据或更换浏览器前，请先导出备份。':'浏览器存储不可用。请导出本次笔记。'}</p>
- <div class="block"><h3>我的资料</h3><p>${Object.keys(edits).length} 项导入或编辑记录，${bound.size} 份浏览器原文，${all.filter(w=>paperNotes(w)).length} 篇有笔记。</p>
+ <div class="block"><h3>我的资料</h3><p>${Object.keys(edits).length} 项导入或编辑记录，${bound.size} 份浏览器原文，${[...all,...linkedCopies].filter(w=>paperNotes(w)).length} 篇有笔记。</p>
  <div class="pills">${B('backup','完整备份 ZIP','all','primary')}${B('backup','仅笔记与题录','notes','outline')}${storageOk?B('restore','恢复备份','','outline'):''}</div></div>
  <p class="muted">完整备份含浏览器内新导入的 PDF。基础库的本机原文保留在原目录，不重复打包。恢复时保留已有记录，补入缺失内容。</p>
  <div class="block"><h3>更新深读笔记</h3><p>将待核读包发到对话中，收到核读结果后在这里导入。文库按编号和文件版本匹配，保留个人笔记。</p>
@@ -2268,7 +2300,7 @@ function attachIndex(ref){
   if(ref.details?.[w.id])Object.assign(w,ref.details[w.id]);
   for(const e of w.e){
    const ext=ref.e[e[0]];if(ext){e[2]=ext[0];e[3]=ext[1]}
-   if(e[4]?.startsWith('v'))e[4]=w.pdf[Number(e[4].slice(1))]?.[0]?.slice(0,20)||'';
+   if(e[4]?.startsWith('v'))e[4]=w.pdf[Number(e[4].slice(1))]?.[0]?.slice(0,20)||e[4];
   }
   processWork(w)
  }
